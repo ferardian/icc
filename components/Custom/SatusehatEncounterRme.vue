@@ -292,6 +292,23 @@ watch(
             </UBadge>
           </div>
 
+          <div v-if="item.data" class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px] text-gray-600 dark:text-gray-300">
+            <div v-if="item.data.patient_name">
+              <span class="text-gray-400">Pasien:</span>
+              <span class="font-medium text-gray-800 dark:text-gray-100 ml-1">{{ item.data.patient_name }}</span>
+              <span v-if="item.data.patient_id" class="font-mono text-gray-500 ml-1">({{ item.data.patient_id }})</span>
+            </div>
+            <div v-if="item.data.encounter_class">
+              <span class="text-gray-400">Class:</span>
+              <span class="font-mono font-medium text-gray-800 dark:text-gray-100 ml-1">{{ item.data.encounter_class }}</span>
+            </div>
+            <div v-if="item.data.period_start" class="sm:col-span-2 font-mono text-[11px]">
+              <span class="text-gray-400 font-sans">Periode:</span>
+              <span class="ml-1">{{ item.data.period_start }}</span>
+              <span v-if="item.data.period_stop"> s/d {{ item.data.period_stop }}</span>
+            </div>
+          </div>
+
           <div v-if="Array.isArray(item.statistic) && item.statistic.length > 0" class="flex flex-wrap gap-1.5">
             <span
               v-for="stat in item.statistic"

@@ -3,9 +3,21 @@ export interface SatusehatStatisticItem {
   count: number;
 }
 
+export interface SatusehatEncounterDetailData {
+  encounter_id?: string;
+  encounter_class?: string;
+  period_start?: string;
+  period_stop?: string;
+  patient_id?: string;
+  patient_name?: string;
+  date_of_birth?: string;
+  gender?: string;
+}
+
 export interface SatusehatEncounterResultItem {
   encounter_id: string;
   valid: boolean;
+  data?: SatusehatEncounterDetailData;
   statistic?: SatusehatStatisticItem[];
 }
 

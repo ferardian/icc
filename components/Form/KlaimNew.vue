@@ -584,23 +584,58 @@ console.log("FULL RESPONSE:", JSON.stringify(data.value, null, 2))
     console.warn("Format JSON idrg_diagnosa_res tidak valid:", e)
   }
 
-  diagnosaLocal.value = []  // reset dulu
-  if (diagnosaRes?.metadata?.code === 200) {
-    const dxList = diagnosaRes.data?.expanded ?? []
-    diagnosaLocal.value = dxList.map((dx: any) => ({
-      kd_penyakit: dx.code,
-      penyakit: {
+  let inacbgDiagnosaRes = null
+  try {
+    inacbgDiagnosaRes = JSON.parse(data.value.inacbg_diagnosa_res)
+  } catch (e) {
+    console.warn("Format JSON inacbg_diagnosa_res tidak valid:", e)
+  }
+
+  const mapExpandedDiagnosa = (expanded: any[]) =>
+    expanded
+      .filter((dx: any) => dx?.code && dx.code !== '#')
+      .map((dx: any) => ({
         kd_penyakit: dx.code,
-        nm_penyakit: dx.display
-      }
-    }))
+        penyakit: {
+          kd_penyakit: dx.code,
+          nm_penyakit: dx.display || dx.code
+        }
+      }))
+
+  diagnosaLocal.value = []  // reset dulu
+  const idrgDxList = diagnosaRes?.metadata?.code === 200 ? (diagnosaRes.data?.expanded ?? []) : []
+  const propsDxList = Array.isArray(diagnosa) ? diagnosa : []
+  const inacbgDxList = inacbgDiagnosaRes?.metadata?.code === 200 ? (inacbgDiagnosaRes.data?.expanded ?? []) : []
+  const rawDiagnosaInagrouper = claimRes?.response?.data?.diagnosa_inagrouper
+
+  if (idrgDxList.length > 0) {
+    diagnosaLocal.value = mapExpandedDiagnosa(idrgDxList)
     useDiagnosaLocal.value = true
     console.log("Loaded diagnosa dari idrg_diagnosa_res:", diagnosaLocal.value)
-  } else {
-    // fallback: pakai props diagnosa yang lama
-    // fallback ke props diagnosa
+  } else if (propsDxList.length > 0) {
     useDiagnosaLocal.value = false
-    diagnosaLocal.value = diagnosa ?? []
+    diagnosaLocal.value = [...propsDxList]
+  } else if (inacbgDxList.length > 0) {
+    diagnosaLocal.value = mapExpandedDiagnosa(inacbgDxList)
+    useDiagnosaLocal.value = true
+    console.log("Fallback diagnosa dari inacbg_diagnosa_res:", diagnosaLocal.value)
+  } else if (typeof rawDiagnosaInagrouper === 'string' && rawDiagnosaInagrouper.trim() !== '' && rawDiagnosaInagrouper.trim() !== '#') {
+    diagnosaLocal.value = rawDiagnosaInagrouper
+      .split('#')
+      .map((code: string) => code.trim())
+      .filter((code: string) => code !== '' && code !== '#')
+      .map((code: string) => ({
+        kd_penyakit: code,
+        penyakit: {
+          kd_penyakit: code,
+          nm_penyakit: code
+        }
+      }))
+    useDiagnosaLocal.value = true
+    console.log("Fallback diagnosa dari set_claim_res.diagnosa_inagrouper:", diagnosaLocal.value)
+  } else {
+    useDiagnosaLocal.value = false
+    diagnosaLocal.value = []
   }
 
  // --- parsing idrg_procedure_res ---
@@ -2321,7 +2356,7 @@ const cetakKlaim = async () => {
 
 
 function removeDiagnosa(index: number) {
-  if (useDiagnosaLocal) {
+  if (useDiagnosaLocal.value || diagnosaLocal.value.length > 0) {
     diagnosaLocal.value.splice(index, 1)
   } else if (Array.isArray(diagnosa)) {
     diagnosa.splice(index, 1)
@@ -2329,7 +2364,7 @@ function removeDiagnosa(index: number) {
 }
 
 function getCurrentDiagnosa() {
-  if (useDiagnosaLocal && diagnosaLocal.value.length > 0) {
+  if (useDiagnosaLocal.value || diagnosaLocal.value.length > 0) {
     return diagnosaLocal.value
   }
   return Array.isArray(diagnosa) ? diagnosa : []
