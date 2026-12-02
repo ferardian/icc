@@ -3497,6 +3497,12 @@ function getProsedurPayload() {
 
 </UForm>
 
+<CustomSatusehatEncounterRme
+  :sep="sep?.no_sep"
+  :isClaimFinal="isClaimFullyFinal"
+  class="mt-6"
+/>
+
 <div 
   v-if="showInacbgReeditButton" 
   class="mt-4 bg-gray-100 dark:bg-gray-800 p-4 border-t border-gray-200 dark:border-gray-700 flex justify-end"
