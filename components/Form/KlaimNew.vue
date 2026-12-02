@@ -27,6 +27,7 @@
 
   // Declare the new reactive state variables
 const showGroupingResult = ref(false);
+const idrgGroupingError = ref<string | null>(null);
 const groupingData = reactive({
   jenisRawat: '',
   mdc: '',
@@ -532,6 +533,7 @@ console.log("FULL RESPONSE:", JSON.stringify(data.value, null, 2))
         }
 
           if (grouperRes?.metadata?.code === 200) {
+            idrgGroupingError.value = null;
             const res = grouperRes.response_idrg;
             if (res) {
                 showGroupingResult.value = true;
@@ -574,6 +576,11 @@ console.log("FULL RESPONSE:", JSON.stringify(data.value, null, 2))
                   showFinalButton.value = false;
                 }
             }
+        } else if (grouperRes?.metadata?.code && grouperRes.metadata.code !== 200) {
+            showGroupingResult.value = false;
+            showFinalButton.value = false;
+            const errNo = grouperRes.metadata.error_no ? `${grouperRes.metadata.error_no}: ` : '';
+            idrgGroupingError.value = `${errNo}${grouperRes.metadata.message || 'Gagal grouping iDRG'}`;
         }
 
       // --- NEW: parsing idrg_diagnosa_res ---
@@ -1422,10 +1429,11 @@ const saveAndGroupingKlaim = async () => {
       ? 0
       : parseInt(state.birth_weight)
     // === STEP 1: Set Claim ===
+    idrgGroupingError.value = null
     const mappedData = prepareKlaimData(state)
     console.log("FINAL PAYLOAD SET_CLAIM >>>", mappedData)
 
-    const { data: setData, error: setError } = await useFetch(
+    const setData: any = await $fetch(
       `${runtimeConfig.public.API_V2_URL}/eklaim/${sep.no_sep}`,
       {
         headers: {
@@ -1434,15 +1442,11 @@ const saveAndGroupingKlaim = async () => {
           Accept: "application/json",
         },
         method: "POST",
-        body: JSON.stringify(mappedData),
+        body: mappedData,
       }
     )
 
-    if (setError.value) {
-      throw new Error(setError.value.data?.message || "Gagal set klaim")
-    }
-
-    console.log("RESPON SET_CLAIM >>>", setData.value)
+    console.log("RESPON SET_CLAIM >>>", setData)
 
     // tampilkan form setelah klaim berhasil
     showForm.value = true
@@ -1450,17 +1454,16 @@ const saveAndGroupingKlaim = async () => {
     // === STEP 2: Grouping ===
 
     // 🔹 ambil diagnosa
-const diagnosaPayload = getCurrentDiagnosa().length
-  ? getCurrentDiagnosa().map((d) => d.kd_penyakit).join("#")
-  : "#"
+    const diagnosaPayload = getCurrentDiagnosa().length
+      ? getCurrentDiagnosa().map((d) => d.kd_penyakit).join("#")
+      : "#"
 
-// prosedur sekarang via helper yang meng-handle multiplicity
-const prosedurPayload = getProsedurPayload()
+    // prosedur sekarang via helper yang meng-handle multiplicity
+    const prosedurPayload = getProsedurPayload()
 
-console.log('DEBUG => prosedurPayload', prosedurPayload)
+    console.log('DEBUG => prosedurPayload', prosedurPayload)
 
-
-    const { data: groupData, error: groupError } = await useFetch(
+    const groupData: any = await $fetch(
       `${runtimeConfig.public.API_V2_URL}/eklaim/${sep.no_sep}/grouping`,
       {
         headers: {
@@ -1469,22 +1472,19 @@ console.log('DEBUG => prosedurPayload', prosedurPayload)
           Accept: "application/json",
         },
         method: "POST",
-        body: JSON.stringify({
+        body: {
           nomor_sep: sep.no_sep,
           diagnosa: diagnosaPayload,
           procedure: prosedurPayload,
-        }),
+        },
       }
     )
 
-    if (groupError.value) {
-      throw new Error(groupError.value.data?.message || "Gagal grouping")
-    }
+    console.log("RESPON GROUPING >>>", groupData)
 
-    console.log("RESPON GROUPING >>>", groupData.value)
-
-    const msg = groupData.value?.metadata ? groupData.value : groupData.value?.message
+    const msg = groupData?.metadata ? groupData : groupData?.message
     if (msg?.metadata?.code === 200) {
+      idrgGroupingError.value = null
       const res = msg.response_idrg
       showGroupingResult.value = true
       groupingData.jenisRawat = `${state.jenis_rawat === 1 ? 'Rawat Inap' : 'Rawat Jalan'} (${state.los} Hari)`
@@ -1524,6 +1524,13 @@ console.log('DEBUG => prosedurPayload', prosedurPayload)
       } else {
         showFinalButton.value = true;
       }
+    } else {
+      showGroupingResult.value = false
+      showFinalButton.value = false
+      const errNo = msg?.metadata?.error_no ? `${msg.metadata.error_no}: ` : ''
+      const errMsg = `${errNo}${msg?.metadata?.message || 'Gagal grouping iDRG'}`
+      idrgGroupingError.value = errMsg
+      throw new Error(errMsg)
     }
 
     addToaster("Success", "Set klaim & grouping berhasil", "green", "i-tabler-discount-check-filled")
@@ -1532,7 +1539,12 @@ console.log('DEBUG => prosedurPayload', prosedurPayload)
     refreshLatestKlaim()
 
   } catch (e: any) {
-    addToaster("Error", e.message, "red", "i-tabler-info-circle-filled")
+    const errData = e?.data
+    const errCode = errData?.error || errData?.metadata?.error_no || ''
+    const errMsg = errData?.message || errData?.metadata?.message || e?.message || 'Gagal set klaim & grouping'
+    const fullMsg = errCode && !String(errMsg).includes(String(errCode)) ? `${errCode}: ${errMsg}` : errMsg
+    idrgGroupingError.value = fullMsg
+    addToaster("Error", fullMsg, "red", "i-tabler-info-circle-filled")
   } finally {
     isLoading.value = false
   }
@@ -1586,6 +1598,9 @@ const finalGrouper = async () => {
       showFormInacbg.value = true
       showInacbgResult.value = false; 
       groupingData.status = 'final';
+    } else {
+      const errNo = final_res.value?.metadata?.error_no ? `${final_res.value.metadata.error_no}: ` : ''
+      throw new Error(`${errNo}${final_res.value?.metadata?.message || 'Gagal final grouper'}`)
     }
 
 
@@ -3033,6 +3048,13 @@ function getProsedurPayload() {
 
 </fieldset>
 
+<div
+  v-if="idrgGroupingError"
+  class="mt-4 px-3 py-2.5 rounded-md bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 text-xs text-red-700 dark:text-red-300 flex items-center gap-2"
+>
+  <UIcon name="i-tabler-alert-circle" class="w-4 h-4 flex-shrink-0" />
+  <span><strong>Grouping iDRG Gagal:</strong> {{ idrgGroupingError }}</span>
+</div>
 
 <div class="flex justify-end pt-4">
   <UButton
